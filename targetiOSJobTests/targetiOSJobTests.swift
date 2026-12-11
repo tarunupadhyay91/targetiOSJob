@@ -1,38 +1,50 @@
-//
-//  targetiOSJobTests.swift
-//  targetiOSJobTests
-//
-//  Created by Harish Upadhyay on 07/12/26.
-//
-
 import XCTest
 @testable import targetiOSJob
 
+@MainActor
 final class targetiOSJobTests: XCTestCase {
+    func testFavoriteToggleUpdatesFavoriteCollection() {
+        let songs = Array(Song.library.prefix(2))
+        let coordinator = PlayHistoryCoordinator(songs: songs, favoriteIDs: [])
 
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
+        coordinator.toggleFavorite(songs[0])
+        XCTAssertEqual(coordinator.favoriteSongs.map(\.id), [songs[0].id])
+
+        coordinator.toggleFavorite(songs[0])
+        XCTAssertTrue(coordinator.favoriteSongs.isEmpty)
     }
 
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+    func testPlayingSongsUpdatesCurrentSongAndHistory() {
+        let songs = Array(Song.library.prefix(2))
+        let coordinator = PlayHistoryCoordinator(songs: songs, favoriteIDs: [])
+
+        coordinator.play(songs[0])
+        coordinator.playNext()
+
+        XCTAssertEqual(coordinator.currentSong?.id, songs[1].id)
+        XCTAssertTrue(coordinator.isPlaying)
+        XCTAssertEqual(coordinator.playHistory.map(\.id), [songs[1].id, songs[0].id])
     }
 
-    func testExample() throws {
-        // This is an example of a functional test case.
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // Any test you write for XCTest can be annotated as throws and async.
-        // Mark your test throws to produce an unexpected failure when your test encounters an uncaught error.
-        // Mark your test async to allow awaiting for asynchronous code to complete. Check the results with assertions afterwards.
-        // XCTest Documentation
-        // https://developer.apple.com/documentation/xctest
-    }
-
-    func testPerformanceExample() throws {
-        // This is an example of a performance test case.
-        self.measure {
-            // Put the code you want to measure the time of here.
+    func testCoordinatorDispatchesEventsAndRemovesObservers() {
+        let song = Song.library[0]
+        let dispatcher = EventDispatcher<MusicEvent>()
+        let coordinator = PlayHistoryCoordinator(
+            songs: [song],
+            favoriteIDs: [],
+            eventDispatcher: dispatcher
+        )
+        var favoriteStates: [Bool] = []
+        let observerID = dispatcher.observe { event in
+            if case let .favoriteChanged(_, isFavorite) = event {
+                favoriteStates.append(isFavorite)
+            }
         }
-    }
 
+        coordinator.toggleFavorite(song)
+        dispatcher.removeObserver(observerID)
+        coordinator.toggleFavorite(song)
+
+        XCTAssertEqual(favoriteStates, [true])
+    }
 }
